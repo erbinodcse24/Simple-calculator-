@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Phone-style Calculator (Scientific)</title>
+<style>
+  :root{
+    --bg1:#061026; --bg2:#0b2036; --accent:#ff8c00; --blueoverlay: rgba(51,51,136,0.45);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family: "Segoe UI", system-ui, -apple-system, sans-serif}
+  body{
+    background: linear-gradient(45deg,var(--bg1),var(--bg2),#338,#44a);
+    background-size:400% 400%; animation: move 18s linear infinite;
+    display:flex; align-items:center; justify-content:center;
+  }
+  @keyframes move{0%{background-position:0 50%}50%{background-position:100% 50%}100%{background-position:0 50%}}
+
+  /* Container: mimic phone full screen but limited width */
+  .wrap{
+    width:100vw; height:100vh; max-width:460px; max-height:920px;
+    padding:14px; display:flex; align-items:center; justify-content:center;
+  }
+
+  /* Glass panel with blur + #338 overlay */
+  .panel{
+    width:100%; height:100%;
+    background: linear-gradient(180deg, rgba(0,0,0,0.80), rgba(0,0,0,0.72));
+    border-radius:20px; padding:14px; position:relative; color:#fff;
+    overflow:hidden; backdrop-filter: blur(6px);
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+  }
+
+  /* top row - history & open sci */
+  .topbar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .icon-btn{background:transparent;border:0;color:#fff;font-size:1.3rem;cursor:pointer}
+  .title{font-weight:600}
+
+  /* display */
+  #display{
+    width:100%; height:86px; border-radius:12px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.03), transparent);
+    color:#fff; font-size:2.2rem; text-align:right; padding:12px 18px; border:0; outline:none;
+    margin:12px 0 8px 0;
+  }
+
+  /* main grid */
+  .grid{
+    display:grid;
+    grid-template-columns: repeat(4,1fr);
+    gap:12px;
+    padding-bottom:18px;
+  }
+
+  button.key{
+    aspect-ratio:1/1; width:100%;
+    border-radius:50%; border:0; background:#222; color:#dcdcdc;
+    font-size:1.05rem; cursor:pointer; box-shadow: inset 0 -6px 14px rgba(0,0,0,0.6);
+  }
+  button.key:active{transform:scale(.96)}
+  .op{ background:#2a2a2a; color:#fff }
+  .equal{ background:var(--accent); color:#fff; box-shadow: 0 6px 18px rgba(255,140,0,0.25) }
+
+  /* right shortcuts column (visible) */
+  .shortcuts{
+    position:absolute; right:12px; top:38%; transform:translateY(-50%);
+    display:flex; flex-direction:column; gap:10px; z-index:40;
+  }
+  .shortcuts button{ width:58px; height:58px; border-radius:50%; border:0; background:#1f1f1f; color:#fff; cursor:pointer }
+  .shortcuts button:active{transform:scale(.96)}
+  .shortcuts .eq-short{ background:var(--accent); color:#fff }
+
+  /* sci panel slide from right */
+  .sci-panel{
+    position:absolute; right:-86%; top:0; width:86%; max-width:360px; height:100%;
+    background: linear-gradient(180deg, rgba(8,8,10,0.98), rgba(6,6,10,0.96));
+    padding:16px; transition:right .32s ease; z-index:50; overflow:auto; border-left:1px solid rgba(255,255,255,0.02);
+    backdrop-filter: blur(6px);
+  }
+  .sci-panel.open{ right:0 }
+  .sci-title{ text-align:center; font-weight:600; margin-bottom:8px }
+  .sci-grid{ display:grid; grid-template-columns: repeat(5,1fr); gap:10px }
+
+  .sci-btn{ height:56px; min-height:48px; border-radius:50%; border:0; background:#2a2a2a; color:#e8e8e8; cursor:pointer }
+  .sci-btn:active{transform:scale(.98)}
+  .sci-active{ color:var(--accent) }
+
+  /* left history panel */
+  .hist{
+    position:absolute; left:-86%; top:0; width:86%; max-width:360px; height:100%;
+    background: linear-gradient(180deg, rgba(6,6,8,0.98), rgba(8,8,10,0.96));
+    padding:16px; transition:left .32s ease; z-index:45; overflow:auto; color:#fff;
+  }
+  .hist.open{ left:0 }
+  .history-item{ background:#111; padding:8px; margin:8px 0; border-radius:8px }
+
+  /* responsive adjustments */
+  @media (max-width:420px){
+    .shortcuts{ right:8px }
+    .sci-panel{ width:92% }
+    .sci-grid{ grid-template-columns: repeat(4,1fr) }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="panel" id="panel">
+      <div class="topbar">
+        <div>
+          <button class="icon-btn" id="histToggle" title="History">📜</button>
+        </div>
+        <div class="title">Calculator</div>
+        <div>
+          <button class="icon-btn" id="sciToggle" title="Scientific">⋯</button>
+        </div>
+      </div>
+
+      <input id="display" placeholder="0" disabled />
+
+      <!-- Main keypad (phone layout) -->
+      <div class="grid" id="grid">
+        <button class="key op" onclick="allClear()">AC</button>
+        <button class="key op" onclick="press('%')">%</button>
+        <button class="key op" onclick="backspace()">⌫</button>
+        <button class="key op" onclick="press('÷')">÷</button>
+
+        <button class="key" onclick="press('7')">7</button>
+        <button class="key" onclick="press('8')">8</button>
+        <button class="key" onclick="press('9')">9</button>
+        <button class="key op" onclick="press('×')">×</button>
+
+        <button class="key" onclick="press('4')">4</button>
+        <button class="key" onclick="press('5')">5</button>
+        <button class="key" onclick="press('6')">6</button>
+        <button class="key op" onclick="press('-')">−</button>
+
+        <button class="key" onclick="press('1')">1</button>
+        <button class="key" onclick="press('2')">2</button>
+        <button class="key" onclick="press('3')">3</button>
+        <button class="key op" onclick="press('+')">+</button>
+
+        <button class="key" onclick="press('π')">π</button>
+        <button class="key" onclick="press('00')">00</button>
+        <button class="key" onclick="press('0')">0</button>
+        <button class="key equal" onclick="calculate()">=</button>
+      </div>
+
+      <!-- Right shortcuts (visible) -->
+      <div class="shortcuts" id="shortcuts">
+        <button title="sqrt" onclick="openSci(); press('√(')">√</button>
+        <button title="pi" onclick="openSci(); press('π')">π</button>
+        <button title="e" onclick="openSci(); press('e')">e</button>
+        <button class="eq-short" title="equals" onclick="calculate()">=</button>
+      </div>
+
+      <!-- Scientific panel (slides from right) -->
+      <div class="sci-panel" id="sciPanel" aria-hidden="true">
+        <div class="sci-title">Scientific</div>
+        <div style="display:flex;gap:8px;justify-content:center;margin-bottom:8px">
+          <button class="sci-btn" id="modeBtn" onclick="toggleDegRad()">deg</button>
+          <button class="sci-btn" onclick="press('inv(')">inv</button>
+        </div>
+        <div class="sci-grid">
+          <button class="sci-btn" onclick="press('sin(')">sin</button>
+          <button class="sci-btn" onclick="press('cos(')">cos</button>
+          <button class="sci-btn" onclick="press('tan(')">tan</button>
+          <button class="sci-btn" onclick="press('rad(')">rad</button>
+          <button class="sci-btn" id="degBtn" onclick="press('deg(')">deg</button>
+
+          <button class="sci-btn" onclick="press('log(')">log</button>
+          <button class="sci-btn" onclick="press('ln(')">ln</button>
+          <button class="sci-btn" onclick="press('(')">(</button>
+          <button class="sci-btn" onclick="press(')')">)</button>
+          <button class="sci-btn" onclick="press('inv(')">inv</button>
+
+          <button class="sci-btn" onclick="press('!')">!</button>
+          <button class="sci-btn" onclick="press('^')">^</button>
+          <button class="sci-btn" onclick="press('√(')">√</button>
+          <button class="sci-btn" onclick="press('π')">π</button>
+          <button class="sci-btn" onclick="press('e')">e</button>
+
+          <button class="sci-btn" onclick="press('%')">%</button>
+          <button class="sci-btn" onclick="allClear()">AC</button>
+          <button class="sci-btn" onclick="backspace()">⌫</button>
+          <button class="sci-btn" onclick="calculate()">=</button>
+          <button class="sci-btn" onclick="closeSci()">Close</button>
+        </div>
+      </div>
+
+      <!-- History panel (slides from left) -->
+      <div class="hist" id="histPanel" aria-hidden="true">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div style="font-weight:600">History</div>
+          <button onclick="clearHistory()" style="background:crimson;color:#fff;border:0;padding:6px 10px;border-radius:8px">Clear</button>
+        </div>
+        <div id="historyList" style="margin-top:12px"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const disp = document.getElementById('display');
+  const sciPanel = document.getElementById('sciPanel');
+  const histPanel = document.getElementById('histPanel');
+  const modeBtn = document.getElementById('modeBtn');
+  let isDeg = true;
+
+  window.onload = () => loadHistory();
+
+  function press(v){
+    if(disp.value === 'Error') disp.value = '';
+    disp.value += v;
+  }
+  function allClear(){ disp.value = ''; }
+  function backspace(){ disp.value = disp.value.slice(0,-1); }
+
+  function openSci(){ sciPanel.classList.add('open'); sciPanel.setAttribute('aria-hidden','false'); }
+  function closeSci(){ sciPanel.classList.remove('open'); sciPanel.setAttribute('aria-hidden','true'); }
+  document.getElementById('sciToggle').onclick = () => { sciPanel.classList.toggle('open'); }
+  document.getElementById('histToggle').onclick = () => { histPanel.classList.toggle('open'); }
+
+  function toggleDegRad(){
+    isDeg = !isDeg;
+    modeBtn.classList.toggle('sci-active', !isDeg);
+    modeBtn.textContent = isDeg ? 'deg' : 'rad';
+  }
+
+  // factorial for integers (and support (expr)! via replace later)
+  function fact(n){
+    n = Number(n);
+    if(!Number.isFinite(n)) return NaN;
+    if(n < 0) return NaN;
+    if(n === 0) return 1;
+    // integer factorial; for non-integers we'll return gamma not implemented
+    if(!Number.isInteger(n)) return NaN;
+    let r=1;
+    for(let i=1;i<=n;i++) r*=i;
+    return r;
+  }
+
+  // sanitize and convert to JS
+  function sanitizeExpression(expr){
+    if(!expr) return '';
+    let e = expr;
+
+    // replace special visible symbols with JS-friendly tokens
+    e = e.replace(/×/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+
+    // percent: replace number% -> (number/100)
+    // handle cases like 50% or (expr)%
+    e = e.replace(/(\d+(\.\d+)?)%/g,'($1/100)');
+    e = e.replace(/\)%/g,')/100');
+
+    // constants
+    e = e.replace(/π/g, `(${Math.PI})`);
+    // replace standalone e carefully (word boundary)
+    e = e.replace(/\be\b/g, `(${Math.E})`);
+
+    // sqrt token
+    e = e.replace(/√\(/g,'Math.sqrt(');
+
+    // logs: log() -> base10, ln() -> natural
+    e = e.replace(/log\(/g,'Math.log10(');
+    e = e.replace(/ln\(/g,'Math.log(');
+
+    // sin/cos/tan with deg/rad handling
+    if(isDeg){
+      e = e.replace(/sin\(/g, 'Math.sin(Math.PI/180*');
+      e = e.replace(/cos\(/g, 'Math.cos(Math.PI/180*');
+      e = e.replace(/tan\(/g, 'Math.tan(Math.PI/180*');
+    } else {
+      e = e.replace(/sin\(/g, 'Math.sin(');
+      e = e.replace(/cos\(/g, 'Math.cos(');
+      e = e.replace(/tan\(/g, 'Math.tan(');
+    }
+
+    // inv(x) -> 1/(x)
+    e = e.replace(/inv\(/g,'(1/(');
+
+    // power ^ -> **
+    e = e.replace(/\^/g,'**');
+
+    // factorial: handle simple number! and (expr)!
+    // replace (expr)! first
+    e = e.replace(/\(([^\)]+)\)!/g, function(_, inner){ return `fact((${inner}))`; });
+    // number!
+    e = e.replace(/(\d+(\.\d+)?)!/g, function(m, p1){ return `fact(${p1})`; });
+
+    return e;
+  }
+
+  function calculate(){
+    try{
+      if(!disp.value) return;
+      const raw = disp.value;
+      const js = sanitizeExpression(raw);
+      // eslint-disable-next-line no-eval
+      let res = eval(js);
+
+      // clean up floating precision
+      if(typeof res === 'number' && !Number.isInteger(res)){
+        // handle near-zero -0 issues
+        if(Math.abs(res) < 1e-12) res = 0;
+        res = parseFloat(res.toPrecision(12));
+      }
+
+      addHistory(raw, res);
+      disp.value = String(res);
+    }catch(err){
+      // fallback: if error try simple eval after minor fixes
+      disp.value = 'Error';
+    }
+  }
+
+  // History functions
+  function addHistory(expr, res){
+    const arr = JSON.parse(localStorage.getItem('calcHistory')||'[]');
+    const entry = `${expr} = ${res}`;
+    if(arr[arr.length-1] !== entry){
+      arr.push(entry);
+      if(arr.length>120) arr.shift();
+      localStorage.setItem('calcHistory', JSON.stringify(arr));
+    }
+    loadHistory();
+  }
+  function loadHistory(){
+    const arr = JSON.parse(localStorage.getItem('calcHistory')||'[]');
+    const container = document.getElementById('historyList');
+    if(!container) return;
+    // newest on top
+    container.innerHTML = arr.slice().reverse().map(i=>`<div class="history-item">${i}</div>`).join('');
+  }
+  function clearHistory(){ localStorage.removeItem('calcHistory'); loadHistory(); }
+
+  // UX: close panels when clicking outside
+  document.addEventListener('click', (ev)=>{
+    if(!ev.target.closest('.sci-panel') && !ev.target.closest('#sciToggle') && !ev.target.closest('.shortcuts')) closeSci();
+    // keep history open only when toggled
+  });
+
+  // small keyboard support for desktop testing
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'Enter') calculate();
+    if(e.key === 'Backspace') backspace();
+    // prevent default arrows
+  });
+</script>
+</body>
+  </html>
